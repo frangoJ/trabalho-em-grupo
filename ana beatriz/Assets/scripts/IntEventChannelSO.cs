@@ -5,12 +5,9 @@ using UnityEngine.Events;
 public class IntEventChannelSO : ScriptableObject
 {
     public UnityAction<int> OnEventRaised;
-    public void RaiseEvent(int val) => OnEventRaised?.Invoke(val);
-}
 
-[CreateAssetMenu(menuName = "Events/Void Event Channel")]
-public class VoidEventChannelSO : ScriptableObject
-{
-    public UnityAction OnEventRaised;
-    public void RaiseEvent() => OnEventRaised?.Invoke();
+    public void RaiseEvent(int value)
+    {
+        OnEventRaised?.Invoke(value);
+    }
 }

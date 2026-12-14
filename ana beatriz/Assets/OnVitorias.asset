@@ -9,6 +9,6 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
-  m_Name: OnVitoria
+  m_Script: {fileID: 11500000, guid: 41e5266e7bb535e46b3771584ae1254b, type: 3}
+  m_Name: OnVitorias
   m_EditorClassIdentifier: Assembly-CSharp::VoidEventChannelSO

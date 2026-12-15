@@ -11,7 +11,6 @@ public class LevelManager : MonoBehaviour
     [Header("Pontos da Fase")]
     [SerializeField] private Transform playerTransform;
     [SerializeField] private Transform pontoInicial;
-    [SerializeField] private Transform centroCheckpoint;
     [SerializeField] private string nomeProximaFase;
 
     [Header("Canais de Evento")]
@@ -22,8 +21,9 @@ public class LevelManager : MonoBehaviour
     private int totalMoedasFase;
     private List<string> idsColetadosAtuais = new List<string>();
 
-    // Snapshot congelado no checkpoint
+    // Snapshot do último checkpoint ativado
     private bool checkpointAtivado;
+    private Vector3 ultimaPosicaoCheckpoint;
     private int moedasNoCheckpoint;
     private List<string> idsNoCheckpoint = new List<string>();
 
@@ -34,7 +34,6 @@ public class LevelManager : MonoBehaviour
 
     private void Start()
     {
-        // Garante que playerTransform seja SEMPRE uma instância viva na cena (nunca um Prefab do Project)
         if (playerTransform == null || !playerTransform.gameObject.scene.IsValid())
         {
             GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
@@ -67,15 +66,7 @@ public class LevelManager : MonoBehaviour
         {
             if (estado.hasCheckpoint)
             {
-                if (centroCheckpoint != null)
-                {
-                    StartCoroutine(TeletransportarComGarantia(centroCheckpoint.position, "Checkpoint"));
-                }
-                else
-                {
-                    Debug.LogWarning("[LOAD] Checkpoint estava ativo, mas 'Centro Checkpoint' está vazio no Inspector!");
-                    if (pontoInicial != null) StartCoroutine(TeletransportarComGarantia(pontoInicial.position, "PontoInicial"));
-                }
+                StartCoroutine(TeletransportarComGarantia(estado.checkpointPos, "UltimoCheckpoint"));
             }
             else if (pontoInicial != null)
             {
@@ -83,6 +74,7 @@ public class LevelManager : MonoBehaviour
             }
 
             checkpointAtivado = estado.hasCheckpoint;
+            ultimaPosicaoCheckpoint = estado.checkpointPos;
             moedasAtuais = estado.coinsAtCheckpoint;
             moedasNoCheckpoint = estado.coinsAtCheckpoint;
             idsColetadosAtuais = new List<string>(estado.collectedCoinIDs);
@@ -104,6 +96,7 @@ public class LevelManager : MonoBehaviour
             }
 
             checkpointAtivado = false;
+            ultimaPosicaoCheckpoint = Vector3.zero;
             moedasAtuais = 0;
             moedasNoCheckpoint = 0;
             idsColetadosAtuais.Clear();
@@ -122,17 +115,14 @@ public class LevelManager : MonoBehaviour
     private IEnumerator TeletransportarComGarantia(Vector3 destino, string nomeDestino)
     {
         ExecutarTeletransporte(destino);
-
-        // Aguarda o primeiro FixedUpdate e o fim do frame para vencer qualquer script ou animação de entrada
         yield return new WaitForFixedUpdate();
         ExecutarTeletransporte(destino);
-
         yield return null;
         ExecutarTeletransporte(destino);
 
         if (playerTransform != null)
         {
-            Debug.Log($"[LOAD] Objeto '{playerTransform.name}' confirmado em {nomeDestino}: {playerTransform.position}");
+            Debug.Log($"[LOAD] '{playerTransform.name}' posicionado em {nomeDestino}: {playerTransform.position}");
         }
     }
 
@@ -140,23 +130,18 @@ public class LevelManager : MonoBehaviour
     {
         if (playerTransform == null) return;
 
-        // Desliga CharacterController antes de mover
         CharacterController cc = playerTransform.GetComponentInChildren<CharacterController>();
         if (cc != null) cc.enabled = false;
 
-        // Desliga temporariamente Root Motion do Animator caso exista
         Animator anim = playerTransform.GetComponentInChildren<Animator>();
         bool tinhaRootMotion = anim != null && anim.applyRootMotion;
         if (anim != null) anim.applyRootMotion = false;
 
-        // Se tiver NavMeshAgent
         NavMeshAgent agent = playerTransform.GetComponentInChildren<NavMeshAgent>();
         if (agent != null && agent.enabled) agent.Warp(destino);
 
-        // Move o objeto raiz do jogador
         playerTransform.position = destino;
 
-        // Sincroniza Rigidbody
         Rigidbody rb = playerTransform.GetComponentInChildren<Rigidbody>();
         if (rb != null)
         {
@@ -181,39 +166,31 @@ public class LevelManager : MonoBehaviour
         onMoedasMudaram?.RaiseEvent(moedasAtuais);
     }
 
-    public void AtivarCheckpoint()
+    // Recebe a posição do checkpoint que o jogador acabou de tocar (funciona para 1, 3 ou 10 checkpoints!)
+    public void AtivarCheckpoint(Vector3 posicaoSpawn)
     {
-        if (checkpointAtivado) return;
-
         checkpointAtivado = true;
+        ultimaPosicaoCheckpoint = posicaoSpawn;
         moedasNoCheckpoint = moedasAtuais;
         idsNoCheckpoint = new List<string>(idsColetadosAtuais);
 
         if (SaveSystem.Instance != null)
         {
             string cenaAtual = SceneManager.GetActiveScene().name;
-            SaveSystem.Instance.SetStageProgress(cenaAtual, true, moedasNoCheckpoint, idsNoCheckpoint, 0);
+            SaveSystem.Instance.SetStageProgress(cenaAtual, true, ultimaPosicaoCheckpoint, moedasNoCheckpoint, idsNoCheckpoint, 0);
             SaveSystem.Instance.SaveDataInFile(0);
-            Debug.Log($"[CHECKPOINT] Autosave salvo no Slot 0! Checkpoint: TRUE | Moedas: {moedasNoCheckpoint}");
-        }
-        else
-        {
-            Debug.LogWarning("[CHECKPOINT] SaveSystem.Instance é NULL! Inicie o jogo pela cena 'Boot'.");
+            Debug.Log($"[CHECKPOINT] Autosave no Slot 0! Posição: {ultimaPosicaoCheckpoint} | Moedas: {moedasNoCheckpoint}");
         }
     }
 
     public void SalvarNoSlot1()
     {
-        if (SaveSystem.Instance == null)
-        {
-            Debug.LogWarning("[SAVE] SaveSystem.Instance é NULL! Inicie o jogo pela cena 'Boot'.");
-            return;
-        }
+        if (SaveSystem.Instance == null) return;
 
         string cenaAtual = SceneManager.GetActiveScene().name;
-        SaveSystem.Instance.SetStageProgress(cenaAtual, checkpointAtivado, moedasAtuais, idsColetadosAtuais, 1);
+        SaveSystem.Instance.SetStageProgress(cenaAtual, checkpointAtivado, ultimaPosicaoCheckpoint, moedasAtuais, idsColetadosAtuais, 1);
         SaveSystem.Instance.SaveManualSlot1();
-        Debug.Log($"[SAVE] Save Manual no Slot 1! Checkpoint ativo: {checkpointAtivado} | Moedas: {moedasAtuais}");
+        Debug.Log($"[SAVE] Save Manual no Slot 1! Checkpoint ativo: {checkpointAtivado} | Posição: {ultimaPosicaoCheckpoint} | Moedas: {moedasAtuais}");
     }
 
     public void AtivarVitoria()

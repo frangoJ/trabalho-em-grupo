@@ -52,14 +52,36 @@ public class RoboMovimento3D : MonoBehaviour
 
     private void FixedUpdate()
     {
-        Vector3 direcao = new Vector3(inputMovimento.x, 0f, inputMovimento.y);
+        Vector3 direcao = CalcularDirecaoRelativaCamera();
+
         rb.linearVelocity = new Vector3(direcao.x * velocidade, rb.linearVelocity.y, direcao.z * velocidade);
 
         // Vira o robô para a direção do movimento
         if (direcao.sqrMagnitude > 0.01f)
         {
-            transform.forward = direcao.normalized;
+            transform.forward = direcao;
         }
+    }
+
+    private Vector3 CalcularDirecaoRelativaCamera()
+    {
+        if (inputMovimento.sqrMagnitude < 0.001f)
+        {
+            return Vector3.zero;
+        }
+
+        Camera cam = Camera.main;
+        if (cam == null)
+        {
+            return new Vector3(inputMovimento.x, 0f, inputMovimento.y).normalized;
+        }
+
+        // Projeta frente e direita da câmera no chão (Y = 0) para ignorar a inclinação vertical da câmera
+        Vector3 frenteCam = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+        Vector3 direitaCam = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized;
+
+        Vector3 direcao = frenteCam * inputMovimento.y + direitaCam * inputMovimento.x;
+        return direcao.sqrMagnitude > 1f ? direcao.normalized : direcao;
     }
 
     private bool EstaNoChao()

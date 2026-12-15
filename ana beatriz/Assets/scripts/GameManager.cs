@@ -6,7 +6,6 @@ public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
 
-    // Guarda o estado que deve ser aplicado quando a próxima cena carregar
     public SaveSystem.SaveData EstadoParaCarregar { get; private set; }
 
     private void Awake()
@@ -32,7 +31,7 @@ public class GameManager : MonoBehaviour
 
     public void NovoJogo()
     {
-        EstadoParaCarregar = new SaveSystem.SaveData("Fase1", false, 0);
+        EstadoParaCarregar = new SaveSystem.SaveData("Fase1", false, Vector3.zero, 0);
         Time.timeScale = 1f;
         SceneManager.LoadScene("Fase1");
     }
@@ -46,21 +45,19 @@ public class GameManager : MonoBehaviour
         if (!carregou) return;
 
         SaveSystem.SaveData dados = SaveSystem.Instance.GetSaveData(slot);
-        EstadoParaCarregar = new SaveSystem.SaveData(dados.sceneName, dados.hasCheckpoint, dados.coinsAtCheckpoint)
+        EstadoParaCarregar = new SaveSystem.SaveData(dados.sceneName, dados.hasCheckpoint, dados.checkpointPos, dados.coinsAtCheckpoint)
         {
             collectedCoinIDs = new List<string>(dados.collectedCoinIDs)
         };
 
         Time.timeScale = 1f;
-        // Força recarregamento da fase mesmo se já estiver nela
         SceneManager.LoadScene(EstadoParaCarregar.sceneName);
     }
 
     public void AvancarProximaFase(string nomeProximaFase)
     {
-        // Reseta moedas e checkpoint ao iniciar nova fase + Autosave no Slot 0
-        EstadoParaCarregar = new SaveSystem.SaveData(nomeProximaFase, false, 0);
-        SaveSystem.Instance.SetStageProgress(nomeProximaFase, false, 0, new List<string>(), 0);
+        EstadoParaCarregar = new SaveSystem.SaveData(nomeProximaFase, false, Vector3.zero, 0);
+        SaveSystem.Instance.SetStageProgress(nomeProximaFase, false, Vector3.zero, 0, new List<string>(), 0);
         SaveSystem.Instance.SaveDataInFile(0);
 
         Time.timeScale = 1f;

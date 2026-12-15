@@ -19,14 +19,12 @@ public class SaveSystem : MonoBehaviour
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
-            // Inicializa os dois slots: Slot 0 (Autosave) e Slot 1 (Save Manual)
             saveDatas = new List<SaveData>
             {
-                new SaveData(), // Slot 0
-                new SaveData()  // Slot 1
+                new SaveData(), // Slot 0 (Autosave)
+                new SaveData()  // Slot 1 (Save Manual)
             };
 
-            // Path.Combine garante a barra correta antes de "save"
             dataPath = Path.Combine(Application.persistentDataPath, "save");
         }
         else
@@ -45,10 +43,11 @@ public class SaveSystem : MonoBehaviour
         return saveDatas[slot];
     }
 
-    public void SetStageProgress(string sceneName, bool hasCheckpoint, int coinsAtCheckpoint, List<string> collectedCoinIDs, int slot = 0)
+    public void SetStageProgress(string sceneName, bool hasCheckpoint, Vector3 checkpointPos, int coinsAtCheckpoint, List<string> collectedCoinIDs, int slot = 0)
     {
         saveDatas[slot].sceneName = sceneName;
         saveDatas[slot].hasCheckpoint = hasCheckpoint;
+        saveDatas[slot].checkpointPos = checkpointPos;
         saveDatas[slot].coinsAtCheckpoint = coinsAtCheckpoint;
         saveDatas[slot].collectedCoinIDs = new List<string>(collectedCoinIDs);
     }
@@ -65,7 +64,6 @@ public class SaveSystem : MonoBehaviour
         return true;
     }
 
-    // Regra: Salvar no Slot 1 salva também no Slot 0
     public void SaveManualSlot1()
     {
         SaveDataInFile(1);
@@ -73,7 +71,6 @@ public class SaveSystem : MonoBehaviour
         SaveDataInFile(0);
     }
 
-    // Regra: Carregar o Slot 1 replica imediatamente no Slot 0
     public bool LoadManualSlot1AndSyncAutosave()
     {
         if (!LoadDataInFile(1)) return false;
@@ -92,13 +89,15 @@ public class SaveSystem : MonoBehaviour
     {
         public string sceneName;
         public bool hasCheckpoint;
+        public Vector3 checkpointPos;
         public int coinsAtCheckpoint;
         public List<string> collectedCoinIDs;
 
-        public SaveData(string sceneName = "Fase1", bool hasCheckpoint = false, int coinsAtCheckpoint = 0)
+        public SaveData(string sceneName = "Fase1", bool hasCheckpoint = false, Vector3 checkpointPos = default, int coinsAtCheckpoint = 0)
         {
             this.sceneName = sceneName;
             this.hasCheckpoint = hasCheckpoint;
+            this.checkpointPos = checkpointPos;
             this.coinsAtCheckpoint = coinsAtCheckpoint;
             this.collectedCoinIDs = new List<string>();
         }
@@ -148,7 +147,7 @@ public class SaveSystem : MonoBehaviour
             ICryptoTransform icrypt = endec.CreateDecryptor(endec.Key, endec.IV);
             byte[] enc = icrypt.TransformFinalBlock(textbytes, 0, textbytes.Length);
             icrypt.Dispose();
-            return System.Text.ASCIIEncoding.ASCII.GetString(enc);
+            return Encoding.ASCII.GetString(enc);
         }
     }
 }

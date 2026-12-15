@@ -1,216 +1,246 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 public class LevelManager : MonoBehaviour
 {
-    public static LevelManager Instance;
+    public static LevelManager Instance { get; private set; }
 
-    [Header("Pontos da Fase")]
+    [Header("Configuração da Fase")]
+    [SerializeField] private string nomeProximaFase = "Fase2";
+
+    [Header("Referências da Fase")]
     [SerializeField] private Transform playerTransform;
-    [SerializeField] private Transform pontoInicial;
-    [SerializeField] private string nomeProximaFase;
+    [SerializeField] private Transform pontoInicialFase;
 
-    [Header("Canais de Evento")]
+    [Header("Canais de Evento (Opcional)")]
     [SerializeField] private IntEventChannelSO onMoedasMudaram;
-    [SerializeField] private VoidEventChannelSO onVitoria;
+    [SerializeField] private IntEventChannelSO onVitoria;
 
-    private int moedasAtuais;
-    private int totalMoedasFase;
-    private List<string> idsColetadosAtuais = new List<string>();
-
-    // Snapshot do último checkpoint ativado
-    private bool checkpointAtivado;
-    private Vector3 ultimaPosicaoCheckpoint;
-    private int moedasNoCheckpoint;
-    private List<string> idsNoCheckpoint = new List<string>();
+    private int pontosAtuais = 0;
+    private int totalPontosFase = 0;
+    private Vector3 posicaoCheckpointAtual;
+    private bool temCheckpointAtivo = false;
+    private List<string> moedasColetadasIDs = new List<string>();
 
     private void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         Instance = this;
     }
 
     private void Start()
     {
-        if (playerTransform == null || !playerTransform.gameObject.scene.IsValid())
-        {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null)
-            {
-                playerTransform = playerObj.transform.root;
-            }
-            else
-            {
-                RoboMovimento3D robo = FindFirstObjectByType<RoboMovimento3D>();
-                if (robo != null) playerTransform = robo.transform.root;
-            }
-        }
-
-        MoedaController[] todasMoedas = FindObjectsByType<MoedaController>();
-        foreach (var m in todasMoedas)
-        {
-            totalMoedasFase += m.GetValorPontos();
-        }
-
-        AplicarEstadoCarregado(todasMoedas);
+        InicializarFase();
     }
 
-    private void AplicarEstadoCarregado(MoedaController[] todasMoedas)
+    private void InicializarFase()
     {
-        var estado = GameManager.Instance != null ? GameManager.Instance.EstadoParaCarregar : null;
         string cenaAtual = SceneManager.GetActiveScene().name;
 
-        if (estado != null && estado.sceneName == cenaAtual && (estado.hasCheckpoint || estado.coinsAtCheckpoint > 0))
+        if (playerTransform == null)
         {
-            if (estado.hasCheckpoint)
-            {
-                StartCoroutine(TeletransportarComGarantia(estado.checkpointPos, "UltimoCheckpoint"));
-            }
-            else if (pontoInicial != null)
-            {
-                StartCoroutine(TeletransportarComGarantia(pontoInicial.position, "PontoInicial"));
-            }
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) playerTransform = playerObj.transform;
+        }
 
-            checkpointAtivado = estado.hasCheckpoint;
-            ultimaPosicaoCheckpoint = estado.checkpointPos;
-            moedasAtuais = estado.coinsAtCheckpoint;
-            moedasNoCheckpoint = estado.coinsAtCheckpoint;
-            idsColetadosAtuais = new List<string>(estado.collectedCoinIDs);
-            idsNoCheckpoint = new List<string>(estado.collectedCoinIDs);
+        if (pontoInicialFase != null)
+        {
+            posicaoCheckpointAtual = pontoInicialFase.position;
+        }
+        else if (playerTransform != null)
+        {
+            posicaoCheckpointAtual = playerTransform.position;
+        }
 
-            foreach (var moeda in todasMoedas)
+        // Soma o total de PONTOS da fase (1 por moeda pequena + 3 por moeda grande)
+        MoedaController[] todasMoedas = FindObjectsByType<MoedaController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        totalPontosFase = 0;
+        foreach (MoedaController moeda in todasMoedas)
+        {
+            totalPontosFase += moeda.GetValorPontos();
+        }
+
+        // Busca o estado vindo do GameManager (Novo Jogo, Carregar Slot ou Próxima Fase)
+        SaveSystem.SaveData dadosCarregados = null;
+        if (GameManager.Instance != null && GameManager.Instance.EstadoParaCarregar != null)
+        {
+            dadosCarregados = GameManager.Instance.EstadoParaCarregar;
+        }
+        else if (SaveSystem.Instance != null && SaveSystem.Instance.HasSaveFile(0))
+        {
+            if (SaveSystem.Instance.LoadDataInFile(0))
             {
-                if (idsColetadosAtuais.Contains(moeda.moedaID))
+                SaveSystem.SaveData candidato = SaveSystem.Instance.GetSaveData(0);
+                if (candidato != null && candidato.sceneName == cenaAtual)
                 {
-                    moeda.gameObject.SetActive(false);
+                    dadosCarregados = candidato;
                 }
             }
         }
+
+        if (dadosCarregados != null && dadosCarregados.sceneName == cenaAtual)
+        {
+            AplicarSaveNaFase(dadosCarregados, todasMoedas);
+        }
         else
         {
-            if (pontoInicial != null)
-            {
-                StartCoroutine(TeletransportarComGarantia(pontoInicial.position, "PontoInicial"));
-            }
-
-            checkpointAtivado = false;
-            ultimaPosicaoCheckpoint = Vector3.zero;
-            moedasAtuais = 0;
-            moedasNoCheckpoint = 0;
-            idsColetadosAtuais.Clear();
-            idsNoCheckpoint.Clear();
+            pontosAtuais = 0;
+            moedasColetadasIDs.Clear();
+            temCheckpointAtivo = false;
+            TeleportarPlayer(posicaoCheckpointAtual);
         }
 
-        onMoedasMudaram?.RaiseEvent(moedasAtuais);
-
-        HUDAndPauseUI hud = FindFirstObjectByType<HUDAndPauseUI>();
-        if (hud != null)
-        {
-            hud.AtualizarContagemVisual(moedasAtuais);
-        }
+        NotificarPontuacao();
     }
 
-    private IEnumerator TeletransportarComGarantia(Vector3 destino, string nomeDestino)
+    private void AplicarSaveNaFase(SaveSystem.SaveData dados, MoedaController[] todasMoedas)
     {
-        ExecutarTeletransporte(destino);
-        yield return new WaitForFixedUpdate();
-        ExecutarTeletransporte(destino);
-        yield return null;
-        ExecutarTeletransporte(destino);
+        moedasColetadasIDs = dados.collectedCoinIDs != null
+            ? new List<string>(dados.collectedCoinIDs)
+            : new List<string>();
 
-        if (playerTransform != null)
+        pontosAtuais = 0;
+
+        foreach (MoedaController moeda in todasMoedas)
         {
-            Debug.Log($"[LOAD] '{playerTransform.name}' posicionado em {nomeDestino}: {playerTransform.position}");
+            if (moedasColetadasIDs.Contains(moeda.moedaID))
+            {
+                pontosAtuais += moeda.GetValorPontos();
+                moeda.gameObject.SetActive(false);
+            }
+        }
+
+        if (pontosAtuais == 0 && dados.coinsAtCheckpoint > 0)
+        {
+            pontosAtuais = dados.coinsAtCheckpoint;
+        }
+
+        if (dados.hasCheckpoint)
+        {
+            posicaoCheckpointAtual = dados.checkpointPos;
+            temCheckpointAtivo = true;
+            TeleportarPlayer(posicaoCheckpointAtual);
+        }
+        else
+        {
+            temCheckpointAtivo = false;
+            TeleportarPlayer(posicaoCheckpointAtual);
         }
     }
 
-    private void ExecutarTeletransporte(Vector3 destino)
+    private void TeleportarPlayer(Vector3 destino)
     {
         if (playerTransform == null) return;
 
-        CharacterController cc = playerTransform.GetComponentInChildren<CharacterController>();
+        CharacterController cc = playerTransform.GetComponent<CharacterController>();
         if (cc != null) cc.enabled = false;
-
-        Animator anim = playerTransform.GetComponentInChildren<Animator>();
-        bool tinhaRootMotion = anim != null && anim.applyRootMotion;
-        if (anim != null) anim.applyRootMotion = false;
-
-        NavMeshAgent agent = playerTransform.GetComponentInChildren<NavMeshAgent>();
-        if (agent != null && agent.enabled) agent.Warp(destino);
 
         playerTransform.position = destino;
 
-        Rigidbody rb = playerTransform.GetComponentInChildren<Rigidbody>();
-        if (rb != null)
-        {
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
-            rb.position = destino;
-        }
-
-        Physics.SyncTransforms();
-
         if (cc != null) cc.enabled = true;
-        if (anim != null) anim.applyRootMotion = tinhaRootMotion;
     }
 
-    public void ColetarMoeda(string id, int pontos)
+    public void ColetarMoeda(string moedaID, int valorPontos)
     {
-        moedasAtuais += pontos;
-        if (!idsColetadosAtuais.Contains(id))
+        if (!string.IsNullOrEmpty(moedaID) && moedasColetadasIDs.Contains(moedaID))
+            return;
+
+        if (!string.IsNullOrEmpty(moedaID))
         {
-            idsColetadosAtuais.Add(id);
+            moedasColetadasIDs.Add(moedaID);
         }
-        onMoedasMudaram?.RaiseEvent(moedasAtuais);
+
+        pontosAtuais += valorPontos;
+        NotificarPontuacao();
     }
 
-    // Recebe a posição do checkpoint que o jogador acabou de tocar (funciona para 1, 3 ou 10 checkpoints!)
-    public void AtivarCheckpoint(Vector3 posicaoSpawn)
+    // Chamado pelo GatilhoZona ao passar pelo Checkpoint na metade da fase (Autosave no Slot 0)
+    public void AtivarCheckpoint(Vector3 novaPosicao)
     {
-        checkpointAtivado = true;
-        ultimaPosicaoCheckpoint = posicaoSpawn;
-        moedasNoCheckpoint = moedasAtuais;
-        idsNoCheckpoint = new List<string>(idsColetadosAtuais);
+        posicaoCheckpointAtual = novaPosicao;
+        temCheckpointAtivo = true;
 
         if (SaveSystem.Instance != null)
         {
-            string cenaAtual = SceneManager.GetActiveScene().name;
-            SaveSystem.Instance.SetStageProgress(cenaAtual, true, ultimaPosicaoCheckpoint, moedasNoCheckpoint, idsNoCheckpoint, 0);
+            SaveSystem.Instance.SetStageProgress(
+                SceneManager.GetActiveScene().name,
+                true,
+                posicaoCheckpointAtual,
+                pontosAtuais,
+                moedasColetadasIDs,
+                0
+            );
             SaveSystem.Instance.SaveDataInFile(0);
-            Debug.Log($"[CHECKPOINT] Autosave no Slot 0! Posição: {ultimaPosicaoCheckpoint} | Moedas: {moedasNoCheckpoint}");
         }
     }
 
+    // Chamado pelo GatilhoZona ao chegar no objetivo final da fase
+    public void AtivarVitoria()
+    {
+        if (onVitoria != null)
+        {
+            onVitoria.RaiseEvent(pontosAtuais);
+        }
+
+        HUDAndPauseUI hud = FindAnyObjectByType<HUDAndPauseUI>();
+        if (hud != null)
+        {
+            hud.MostrarVitoria();
+        }
+    }
+
+    // Chamado pelo botão "Salvar Jogo" no menu de Pause (Salva no Slot 1 e sincroniza Slot 0)
     public void SalvarNoSlot1()
     {
         if (SaveSystem.Instance == null) return;
 
-        string cenaAtual = SceneManager.GetActiveScene().name;
-        SaveSystem.Instance.SetStageProgress(cenaAtual, checkpointAtivado, ultimaPosicaoCheckpoint, moedasAtuais, idsColetadosAtuais, 1);
-        SaveSystem.Instance.SaveManualSlot1();
-        Debug.Log($"[SAVE] Save Manual no Slot 1! Checkpoint ativo: {checkpointAtivado} | Posição: {ultimaPosicaoCheckpoint} | Moedas: {moedasAtuais}");
-    }
+        Vector3 posParaSalvar = temCheckpointAtivo
+            ? posicaoCheckpointAtual
+            : (playerTransform != null ? playerTransform.position : Vector3.zero);
 
-    public void AtivarVitoria()
-    {
-        Time.timeScale = 0f;
-        onVitoria?.RaiseEvent();
+        SaveSystem.Instance.SetStageProgress(
+            SceneManager.GetActiveScene().name,
+            temCheckpointAtivo,
+            posParaSalvar,
+            pontosAtuais,
+            moedasColetadasIDs,
+            1
+        );
+        SaveSystem.Instance.SaveManualSlot1();
     }
 
     public void IrParaProximaFase()
     {
-        if (GameManager.Instance != null)
+        Time.timeScale = 1f;
+        if (GameManager.Instance != null && !string.IsNullOrEmpty(nomeProximaFase))
         {
             GameManager.Instance.AvancarProximaFase(nomeProximaFase);
         }
-        else
+        else if (!string.IsNullOrEmpty(nomeProximaFase))
         {
             SceneManager.LoadScene(nomeProximaFase);
         }
     }
 
-    public int GetMoedasAtuais() => moedasAtuais;
-    public int GetTotalMoedasFase() => totalMoedasFase;
+    private void NotificarPontuacao()
+    {
+        if (onMoedasMudaram != null)
+        {
+            onMoedasMudaram.RaiseEvent(pontosAtuais);
+        }
+
+        HUDAndPauseUI hud = FindAnyObjectByType<HUDAndPauseUI>();
+        if (hud != null)
+        {
+            hud.AtualizarContagemVisual(pontosAtuais);
+        }
+    }
+
+    public int GetMoedasAtuais() => pontosAtuais;
+    public int GetTotalMoedasFase() => totalPontosFase;
 }

@@ -13,7 +13,26 @@ public class HUDAndPauseUI : MonoBehaviour
     public TextMeshProUGUI textoMoedas;
     public TextMeshProUGUI textoAvisoSave;
 
+    [Header("Canal de Evento (Opcional)")]
+    [SerializeField] private IntEventChannelSO onMoedasMudaram;
+
     private bool estaPausado = false;
+
+    private void OnEnable()
+    {
+        if (onMoedasMudaram != null)
+        {
+            onMoedasMudaram.OnEventRaised += AtualizarContagemVisual;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (onMoedasMudaram != null)
+        {
+            onMoedasMudaram.OnEventRaised -= AtualizarContagemVisual;
+        }
+    }
 
     private void Start()
     {
@@ -27,11 +46,16 @@ public class HUDAndPauseUI : MonoBehaviour
         AtualizarContagemVisual();
     }
 
-    // Conecte à ação "Pause" no PlayerInput
-    public void OnPause(InputAction.CallbackContext context)
+    private void Update()
     {
-        if (!context.performed) return;
-        AlternarPause();
+        // Lê o ESC direto pelo teclado (não conecte também no PlayerInput para não abrir e fechar no mesmo frame!)
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            if (painelVitoria == null || !painelVitoria.activeSelf)
+            {
+                AlternarPause();
+            }
+        }
     }
 
     public void AlternarPause()
@@ -54,16 +78,10 @@ public class HUDAndPauseUI : MonoBehaviour
     public void BotaoContinuar()
     {
         estaPausado = false;
-
-        if (painelPause != null)
-        {
-            painelPause.SetActive(false);
-        }
-
+        if (painelPause != null) painelPause.SetActive(false);
         Time.timeScale = 1f;
     }
 
-    // Conecte ao botão "Salvar Jogo" do Menu de Pause
     public void BotaoSalvarJogo()
     {
         if (LevelManager.Instance == null)
@@ -74,24 +92,20 @@ public class HUDAndPauseUI : MonoBehaviour
 
         if (LevelManager.Instance.GetMoedasAtuais() <= 0)
         {
-            Debug.LogWarning("[SAVE] Bloqueado: colete pelo menos 1 moeda antes de salvar!");
             MostrarAviso("Colete pelo menos 1 moeda para salvar!");
             return;
         }
 
         LevelManager.Instance.SalvarNoSlot1();
-        Debug.Log("[SAVE] Progresso salvo no Slot 1 pelo LevelManager!");
         MostrarAviso("Jogo salvo com sucesso!");
     }
 
-    // Conecte ao botão "Voltar ao Menu"
     public void BotaoVoltarAoMenu(string nomeCenaMenu)
     {
         Time.timeScale = 1f;
         SceneManager.LoadScene(nomeCenaMenu);
     }
 
-    // Conecte ao botão "Próxima Fase" na tela de Vitória
     public void BotaoProximaFase()
     {
         Time.timeScale = 1f;
@@ -101,20 +115,19 @@ public class HUDAndPauseUI : MonoBehaviour
         }
     }
 
-    // Pode ser ligado ao IntEventChannelSO (onMoedasMudaram) no Inspector ou chamado pelo MoedaController
-    public void AtualizarContagemVisual(int moedasRecebidas = -1)
+    public void AtualizarContagemVisual(int pontosRecebidos = -1)
     {
         if (textoMoedas == null) return;
 
         if (LevelManager.Instance != null)
         {
-            int atuais = moedasRecebidas >= 0 ? moedasRecebidas : LevelManager.Instance.GetMoedasAtuais();
+            int atuais = pontosRecebidos >= 0 ? pontosRecebidos : LevelManager.Instance.GetMoedasAtuais();
             int total = LevelManager.Instance.GetTotalMoedasFase();
-            textoMoedas.text = total > 0 ? $"Moedas: {atuais} / {total}" : $"Moedas: {atuais}";
+            textoMoedas.text = total > 0 ? $"Pontos: {atuais} / {total}" : $"Pontos: {atuais}";
         }
-        else if (moedasRecebidas >= 0)
+        else if (pontosRecebidos >= 0)
         {
-            textoMoedas.text = $"Moedas: {moedasRecebidas}";
+            textoMoedas.text = $"Pontos: {pontosRecebidos}";
         }
     }
 

@@ -31,7 +31,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0.0533625, y: 0.06069405, z: 0.70509034, w: 0.70449716}
   m_LocalPosition: {x: 0.99872, y: -0.000000021807, z: 14.7643}
-  m_LocalScale: {x: 1.9903785, y: 0.081476144, z: 1.9903785}
+  m_LocalScale: {x: 3.0574932, y: 0.12515849, z: 3.0574932}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -156,6 +156,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MoedaController
   moedaID: fase_1.1
-  valorPontos: 3
+  tipo: 0
+  tirosNecessarios: 5
+  valorPontos: 1
   velocidadeRotacao: 90
   hudUI: {fileID: 0}

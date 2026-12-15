@@ -24,7 +24,6 @@ public class BalaController : MonoBehaviour
 
         float distanciaFrame = velocidade * Time.deltaTime;
 
-        // Varre um cilindro/esfera de raio 0.4 no trajeto deste frame, ignorando o próprio Player
         RaycastHit[] hits = Physics.SphereCastAll(
             transform.position,
             raioDeteccao,
@@ -61,17 +60,14 @@ public class BalaController : MonoBehaviour
     {
         if (col == null) return false;
 
-        // Ignora o próprio robô/jogador
         if (col.GetComponentInParent<RoboMovimento3D>() != null) return false;
 
-        // Procura MoedaController no próprio objeto, nos pais ou nos filhos
         MoedaController moeda = col.GetComponent<MoedaController>();
         if (moeda == null) moeda = col.GetComponentInParent<MoedaController>();
         if (moeda == null) moeda = col.GetComponentInChildren<MoedaController>();
 
         if (moeda != null)
         {
-            Debug.Log($"[BALA] Acertou a moeda: {moeda.gameObject.name}");
             moeda.ReceberTiro();
             DevolverParaPool();
             return true;

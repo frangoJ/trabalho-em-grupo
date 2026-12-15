@@ -129,7 +129,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MoedaController
   moedaID: 
-  moedaGrande: 0
+  valorPontos: 10
+  velocidadeRotacao: 90
+  hudUI: {fileID: 0}
 --- !u!54 &-3301351264192685189
 Rigidbody:
   m_ObjectHideFlags: 0

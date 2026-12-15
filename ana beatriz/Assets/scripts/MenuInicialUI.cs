@@ -1,13 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 public class MenuInicialUI : MonoBehaviour
 {
-    [Header("Nomes das Cenas")]
-    [SerializeField] private string nomeCenaFase1 = "Fase1";
-
     [Header("Referências Opcionais da UI")]
     [SerializeField] private Button botaoContinuar;
     [SerializeField] private TextMeshProUGUI textoAviso;
@@ -21,53 +17,61 @@ public class MenuInicialUI : MonoBehaviour
             textoAviso.gameObject.SetActive(false);
         }
 
-        // Verifica se existe um jogo salvo válido (com pelo menos 1 moeda)
-        bool temSaveValido = PlayerPrefs.HasKey("MoedasSalvas") && PlayerPrefs.GetInt("MoedasSalvas", 0) > 0;
+        // Verifica nos arquivos do SaveSystem se existe save no Slot 1 (manual) ou Slot 0 (autosave)
+        bool temSave = SaveSystem.Instance != null &&
+                       (SaveSystem.Instance.HasSaveFile(1) || SaveSystem.Instance.HasSaveFile(0));
 
         if (botaoContinuar != null)
         {
-            botaoContinuar.interactable = temSaveValido;
+            botaoContinuar.interactable = temSave;
         }
     }
 
-    // Conecte ao botão "Novo Jogo" / "Jogar"
+    // Conecte ao botão "Novo Jogo"
     public void BotaoNovoJogo()
     {
-        PlayerPrefs.SetInt("CarregarAoIniciar", 0);
-        PlayerPrefs.Save();
-        SceneManager.LoadScene(nomeCenaFase1);
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.NovoJogo();
+        }
+        else
+        {
+            Debug.LogError("[MENU] GameManager.Instance não encontrado! Inicie o jogo pela cena 'Boot' ou adicione o GameManager.");
+        }
     }
 
-    // Conecte ao botão "Carregar Jogo" / "Continuar"
+    // Conecte ao botão "Carregar Jogo"
     public void BotaoCarregarJogo()
     {
-        int moedasSalvas = PlayerPrefs.GetInt("MoedasSalvas", 0);
-
-        if (moedasSalvas <= 0)
+        if (GameManager.Instance == null || SaveSystem.Instance == null)
         {
-            Debug.LogWarning("[MENU] Nenhum save válido encontrado (0 moedas).");
+            Debug.LogError("[MENU] GameManager ou SaveSystem não encontrado na cena! Inicie pela cena 'Boot'.");
+            return;
+        }
+
+        // Prioriza o Slot 1 (Save Manual), se não existir tenta o Slot 0 (Autosave)
+        if (SaveSystem.Instance.HasSaveFile(1))
+        {
+            Debug.Log("[MENU] Carregando Slot 1 (Save Manual)...");
+            GameManager.Instance.CarregarSlot(1);
+        }
+        else if (SaveSystem.Instance.HasSaveFile(0))
+        {
+            Debug.Log("[MENU] Carregando Slot 0 (Autosave)...");
+            GameManager.Instance.CarregarSlot(0);
+        }
+        else
+        {
+            Debug.LogWarning("[MENU] Nenhum arquivo de save encontrado no disco.");
             if (textoAviso != null)
             {
                 textoAviso.text = "Nenhum jogo salvo encontrado!";
                 textoAviso.gameObject.SetActive(true);
             }
-            return;
         }
-
-        string cenaSalva = PlayerPrefs.GetString("CenaSalva", nomeCenaFase1);
-        if (string.IsNullOrEmpty(cenaSalva) || cenaSalva == "SampleScene")
-        {
-            cenaSalva = nomeCenaFase1;
-        }
-
-        PlayerPrefs.SetInt("CarregarAoIniciar", 1);
-        PlayerPrefs.Save();
-
-        Debug.Log($"[MENU] Carregando cena '{cenaSalva}' com {moedasSalvas} moedas...");
-        SceneManager.LoadScene(cenaSalva);
     }
 
-    // Conecte ao botão "Sair"
+    // Conecte ao botão "Sair do Jogo"
     public void BotaoSair()
     {
         Application.Quit();

@@ -9,16 +9,13 @@ public class HUDAndPauseUI : MonoBehaviour
     public GameObject painelPause;
     public GameObject painelVitoria;
 
-    [Header("Referências do Jogo")]
-    public Transform jogador; // Arraste o HPCharacter aqui no Inspector
+    [Header("Referências da UI")]
     public TextMeshProUGUI textoMoedas;
     public TextMeshProUGUI textoAvisoSave;
 
-    private int moedasColetadas = 0;
-    public int totalMoedasFase = 5;
     private bool estaPausado = false;
 
-    void Start()
+    private void Start()
     {
         Time.timeScale = 1f;
         estaPausado = false;
@@ -27,15 +24,7 @@ public class HUDAndPauseUI : MonoBehaviour
         if (painelVitoria != null) painelVitoria.SetActive(false);
         if (textoAvisoSave != null) textoAvisoSave.gameObject.SetActive(false);
 
-        // Verifica se o jogador veio do Menu Principal clicando em "Carregar / Continuar"
-        if (PlayerPrefs.GetInt("CarregarAoIniciar", 0) == 1)
-        {
-            PlayerPrefs.SetInt("CarregarAoIniciar", 0);
-            PlayerPrefs.Save();
-            AplicarDadosSalvos();
-        }
-
-        AtualizarTextoMoedas();
+        AtualizarContagemVisual();
     }
 
     // Conecte à ação "Pause" no PlayerInput
@@ -74,100 +63,69 @@ public class HUDAndPauseUI : MonoBehaviour
         Time.timeScale = 1f;
     }
 
+    // Conecte ao botão "Salvar Jogo" do Menu de Pause
     public void BotaoSalvarJogo()
     {
-        if (moedasColetadas <= 0)
+        if (LevelManager.Instance == null)
         {
-            Debug.LogWarning("[SAVE] Bloqueado: você precisa ter pelo menos 1 moeda para salvar!");
+            Debug.LogWarning("[SAVE] LevelManager não encontrado na cena!");
+            return;
+        }
+
+        if (LevelManager.Instance.GetMoedasAtuais() <= 0)
+        {
+            Debug.LogWarning("[SAVE] Bloqueado: colete pelo menos 1 moeda antes de salvar!");
             MostrarAviso("Colete pelo menos 1 moeda para salvar!");
             return;
         }
 
-        PlayerPrefs.SetInt("MoedasSalvas", moedasColetadas);
-        PlayerPrefs.SetString("CenaSalva", SceneManager.GetActiveScene().name);
-
-        if (jogador != null)
-        {
-            PlayerPrefs.SetFloat("PosX", jogador.position.x);
-            PlayerPrefs.SetFloat("PosY", jogador.position.y);
-            PlayerPrefs.SetFloat("PosZ", jogador.position.z);
-        }
-        else
-        {
-            Debug.LogWarning("[SAVE] Aviso: o campo 'Jogador' está vazio no Inspector do HUDAndPauseUI, posição não foi salva.");
-        }
-
-        PlayerPrefs.Save();
-        Debug.Log($"[SAVE] Jogo salvo com sucesso! Cena: {SceneManager.GetActiveScene().name} | Moedas: {moedasColetadas}");
+        LevelManager.Instance.SalvarNoSlot1();
+        Debug.Log("[SAVE] Progresso salvo no Slot 1 pelo LevelManager!");
         MostrarAviso("Jogo salvo com sucesso!");
     }
 
-    public void BotaoCarregarJogo()
-    {
-        int moedasSalvas = PlayerPrefs.GetInt("MoedasSalvas", 0);
-        if (moedasSalvas <= 0)
-        {
-            Debug.LogWarning("[LOAD] Nenhum jogo salvo encontrado.");
-            MostrarAviso("Nenhum jogo salvo encontrado!");
-            return;
-        }
-
-        AplicarDadosSalvos();
-        BotaoContinuar();
-    }
-
-    private void AplicarDadosSalvos()
-    {
-        moedasColetadas = PlayerPrefs.GetInt("MoedasSalvas", 0);
-        AtualizarTextoMoedas();
-
-        if (jogador != null && PlayerPrefs.HasKey("PosX"))
-        {
-            Rigidbody rb = jogador.GetComponent<Rigidbody>();
-            if (rb != null)
-            {
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-            }
-
-            Vector3 posicaoSalva = new Vector3(
-                PlayerPrefs.GetFloat("PosX"),
-                PlayerPrefs.GetFloat("PosY"),
-                PlayerPrefs.GetFloat("PosZ")
-            );
-
-            jogador.position = posicaoSalva;
-            Debug.Log($"[LOAD] Posição restaurada para: {posicaoSalva} | Moedas: {moedasColetadas}");
-        }
-        else
-        {
-            Debug.LogWarning("[LOAD] Moedas carregadas, mas o campo 'Jogador' está vazio no Inspector!");
-        }
-    }
-
+    // Conecte ao botão "Voltar ao Menu"
     public void BotaoVoltarAoMenu(string nomeCenaMenu)
     {
         Time.timeScale = 1f;
         SceneManager.LoadScene(nomeCenaMenu);
     }
 
-    public void AdicionarMoeda(int quantidade = 1)
+    // Conecte ao botão "Próxima Fase" na tela de Vitória
+    public void BotaoProximaFase()
     {
-        moedasColetadas += quantidade;
-        AtualizarTextoMoedas();
-
-        if (moedasColetadas >= totalMoedasFase)
+        Time.timeScale = 1f;
+        if (LevelManager.Instance != null)
         {
-            MostrarVitoria();
+            LevelManager.Instance.IrParaProximaFase();
         }
     }
 
-    private void AtualizarTextoMoedas()
+    // Pode ser ligado ao IntEventChannelSO (onMoedasMudaram) no Inspector ou chamado pelo MoedaController
+    public void AtualizarContagemVisual(int moedasRecebidas = -1)
     {
-        if (textoMoedas != null)
+        if (textoMoedas == null) return;
+
+        if (LevelManager.Instance != null)
         {
-            textoMoedas.text = $"Moedas: {moedasColetadas} / {totalMoedasFase}";
+            int atuais = moedasRecebidas >= 0 ? moedasRecebidas : LevelManager.Instance.GetMoedasAtuais();
+            int total = LevelManager.Instance.GetTotalMoedasFase();
+            textoMoedas.text = total > 0 ? $"Moedas: {atuais} / {total}" : $"Moedas: {atuais}";
         }
+        else if (moedasRecebidas >= 0)
+        {
+            textoMoedas.text = $"Moedas: {moedasRecebidas}";
+        }
+    }
+
+    public void MostrarVitoria()
+    {
+        if (painelVitoria != null)
+        {
+            painelVitoria.SetActive(true);
+        }
+
+        Time.timeScale = 0f;
     }
 
     private void MostrarAviso(string mensagem)
@@ -177,15 +135,5 @@ public class HUDAndPauseUI : MonoBehaviour
             textoAvisoSave.text = mensagem;
             textoAvisoSave.gameObject.SetActive(true);
         }
-    }
-
-    private void MostrarVitoria()
-    {
-        if (painelVitoria != null)
-        {
-            painelVitoria.SetActive(true);
-        }
-
-        Time.timeScale = 0f;
     }
 }

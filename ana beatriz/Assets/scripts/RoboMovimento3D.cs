@@ -10,11 +10,13 @@ public class RoboMovimento3D : MonoBehaviour
     [SerializeField] private Transform peDoRobo;
 
     private Rigidbody rb;
+    private Animator anim;
     private Vector2 inputMovimento;
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        anim = GetComponentInChildren<Animator>();
     }
 
     // Conecte à ação "Move" no PlayerInput
@@ -29,6 +31,22 @@ public class RoboMovimento3D : MonoBehaviour
         if (context.performed && EstaNoChao())
         {
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, forcaPulo, rb.linearVelocity.z);
+
+            if (anim != null)
+            {
+                anim.SetTrigger("Pular");
+            }
+        }
+    }
+
+    private void Update()
+    {
+        // Atualiza o Animator no Update com suavização (dampTime) para eliminar qualquer engasgo/mancada
+        if (anim != null)
+        {
+            float alvoVelocidade = inputMovimento.sqrMagnitude > 0.01f ? velocidade : 0f;
+            anim.SetFloat("Velocidade", alvoVelocidade, 0.1f, Time.deltaTime);
+            anim.SetBool("NoChao", EstaNoChao());
         }
     }
 
@@ -37,7 +55,7 @@ public class RoboMovimento3D : MonoBehaviour
         Vector3 direcao = new Vector3(inputMovimento.x, 0f, inputMovimento.y);
         rb.linearVelocity = new Vector3(direcao.x * velocidade, rb.linearVelocity.y, direcao.z * velocidade);
 
-        // Vira o robô para o lado que ele está andando
+        // Vira o robô para a direção do movimento
         if (direcao.sqrMagnitude > 0.01f)
         {
             transform.forward = direcao.normalized;
@@ -46,6 +64,7 @@ public class RoboMovimento3D : MonoBehaviour
 
     private bool EstaNoChao()
     {
+        if (peDoRobo == null) return true;
         return Physics.CheckSphere(peDoRobo.position, 0.25f, layerChao);
     }
 }

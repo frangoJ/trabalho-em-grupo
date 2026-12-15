@@ -7,17 +7,55 @@ public class RoboTiroController : MonoBehaviour
     [SerializeField] private float raioBusca = 15f;
     [SerializeField] private LayerMask layerMoedas;
 
-    // Vincule no Input System à ação de Atirar
+    private Animator anim;
+
+    private void Awake()
+    {
+        anim = GetComponentInChildren<Animator>();
+    }
+
+    // Conecte à ação "Attack" no PlayerInput
     public void OnAtirar(InputAction.CallbackContext context)
     {
-        if (context.performed)
+        if (!context.performed) return;
+
+        if (anim != null)
         {
-            Transform moedaMaisProxima = BuscarMoedaMaisProxima();
-            if (moedaMaisProxima != null)
+            anim.SetTrigger("Atirar");
+        }
+
+        if (pontoDisparo == null) return;
+
+        Transform moedaMaisProxima = BuscarMoedaMaisProxima();
+        Vector3 alvo;
+
+        if (moedaMaisProxima != null)
+        {
+            alvo = new Vector3(moedaMaisProxima.position.x, pontoDisparo.position.y, moedaMaisProxima.position.z);
+
+            // Vira o robô na direção da moeda antes de disparar
+            Vector3 direcaoParaMoeda = alvo - transform.position;
+            direcaoParaMoeda.y = 0f;
+            if (direcaoParaMoeda.sqrMagnitude > 0.01f)
             {
-                BalaController bala = BalaPoolManager.Instance.BalaPool.Get();
-                bala.Disparar(pontoDisparo.position, moedaMaisProxima.position);
+                transform.forward = direcaoParaMoeda.normalized;
             }
+        }
+        else
+        {
+            // Usa o eixo Z (seta azul) do próprio PontoDisparo para nunca sair invertido
+            Vector3 frenteHorizontal = new Vector3(pontoDisparo.forward.x, 0f, pontoDisparo.forward.z).normalized;
+            if (frenteHorizontal.sqrMagnitude < 0.01f)
+            {
+                frenteHorizontal = transform.forward;
+            }
+            alvo = pontoDisparo.position + frenteHorizontal * raioBusca;
+        }
+
+        if (BalaPoolManager.Instance != null)
+        {
+            BalaController bala = BalaPoolManager.Instance.BalaPool.Get();
+            bala.Disparar(pontoDisparo.position, alvo);
         }
     }
 
